@@ -383,7 +383,7 @@ function extractFallbackEta(cells: Record<string, string>, etaColId: string): st
 export class TowbookAdapter implements TowingSoftwareAdapter {
   private readonly logger = new Logger(TowbookAdapter.name);
   private readonly LOGIN_URL = 'https://app.towbook.com/Security/Login?ReturnUrl=%2F';
-  private readonly DISPATCH_URL = 'https://app.towbook.com/DS4/';
+  private readonly DISPATCH_URL = 'https://app.towbook.com/Dispatching/';
 
   constructor(@Inject(REDIS_CLIENT) private readonly redis: Redis) {}
 
@@ -400,8 +400,9 @@ export class TowbookAdapter implements TowingSoftwareAdapter {
       await page.click('button:has-text("Log in")');
 
       await page.waitForURL('https://app.towbook.com/**', { timeout: 15_000 });
-      // Wait for an authenticated-state element on dashboard.
-      await page.waitForSelector('a[href="/DS4/"]', { timeout: 5000 });
+      // Wait for an authenticated-state element on dashboard. Towbook renamed
+      // the dispatch board /DS4/ -> /Dispatching/ on 2026-11-02; accept either.
+      await page.waitForSelector('a[href="/Dispatching/"], a[href="/DS4/"]', { timeout: 5000 });
 
       const storageState = await context.storageState();
       await this.redis.set(
