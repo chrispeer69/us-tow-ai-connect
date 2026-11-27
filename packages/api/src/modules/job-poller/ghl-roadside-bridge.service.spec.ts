@@ -76,7 +76,47 @@ describe('GHL towing fields before workflow triggers', () => {
     vi.spyOn(service as any, 'createBlueCollarTipsLink').mockResolvedValue('https://example.test/review');
     await service.handleInTowJob({ ...job, status: 'in_tow' } as any);
     expect(stored).toContainEqual({ id: 'field-0', value: job.sourceJobId });
+    expect(stored).toContainEqual({ id: 'field-1', value: 'towbook' });
     expect(stored).toContainEqual({ id: 'field-4', value: 'https://example.test/review' });
+    expect(values).toHaveBeenCalledOnce();
+  });
+
+  it('blocks us_tow_dispatch GHL sync until enabled per adopter, and writes us_tow_dispatch source when enabled', async () => {
+    const ustdJob = { ...job, source: 'us_tow_dispatch', sourceJobId: 'TD-2026-0042' };
+    // Default (no tenantCredentials row / null): OFF for us_tow_dispatch
+    await service.handleCompletedJob(ustdJob as any);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Explicitly enabled on tenant_credentials: writes & verifies contact.towbook_source = us_tow_dispatch
+    const enabledService = new GhlRoadsideBridgeService({
+      query: {
+        jobEvents: { findFirst: vi.fn().mockResolvedValue(null) },
+        tenantCredentials: { findFirst: vi.fn().mockResolvedValue({ ghlBridgeEnabled: true }) },
+      },
+      insert: vi.fn(() => ({ values })),
+    } as any);
+    await enabledService.handleCompletedJob(ustdJob as any);
+    expect(stored).toContainEqual({ id: 'field-0', value: 'TD-2026-0042' });
+    expect(stored).toContainEqual({ id: 'field-1', value: 'us_tow_dispatch' });
+    expect(values).toHaveBeenCalledOnce();
+  });
+
+  it('fails closed when GHL_TOWBOOK_SOURCE_FIELD_KEY is missing for us_tow_dispatch, while keeping towbook backward-compatible', async () => {
+    vi.stubEnv('GHL_TOWBOOK_SOURCE_FIELD_KEY', '');
+    const enabledService = new GhlRoadsideBridgeService({
+      query: {
+        jobEvents: { findFirst: vi.fn().mockResolvedValue(null) },
+        tenantCredentials: { findFirst: vi.fn().mockResolvedValue({ ghlBridgeEnabled: true }) },
+      },
+      insert: vi.fn(() => ({ values })),
+    } as any);
+    await expect(
+      enabledService.handleCompletedJob({ ...job, source: 'us_tow_dispatch' } as any),
+    ).rejects.toThrow('GHL_TOWBOOK_SOURCE_FIELD_KEY');
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Existing Towbook sync still works even if GHL_TOWBOOK_SOURCE_FIELD_KEY is unset.
+    await service.handleCompletedJob(job as any);
     expect(values).toHaveBeenCalledOnce();
   });
 });

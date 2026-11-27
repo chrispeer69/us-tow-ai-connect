@@ -1,6 +1,6 @@
 import type { ActiveJob } from '../../adapters/adapter.interface';
 
-export type UnifiedJobSource = 'towbook' | 'aaa_salesforce' | 'manual';
+export type UnifiedJobSource = 'towbook' | 'aaa_salesforce' | 'us_tow_dispatch' | 'manual';
 export type UnifiedJobStatus =
   | 'new'
   | 'assigned'

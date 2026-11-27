@@ -92,6 +92,7 @@ export class FlipAcceptService {
           to: phone,
           body,
           tenantId: input.tenantId,
+          source: input.sourceAdapter,
           related: { flipRequestId: row.id },
         })
         .catch((err) => {

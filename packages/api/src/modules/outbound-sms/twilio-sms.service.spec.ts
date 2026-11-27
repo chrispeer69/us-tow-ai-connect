@@ -100,4 +100,39 @@ describe('TwilioSmsService.sendSms (fallback mode)', () => {
     expect(result.twilioSid).toBe('SM_x');
     expect(result.status).toBe('sent');
   });
+
+  it('skips SMS for us_tow_dispatch by default and allows when automaticSmsEnabled is true', async () => {
+    const { db, inserts } = makeDb();
+    const svc = new TwilioSmsService(db as never);
+    vi.spyOn(svc, 'findDedupeRow').mockResolvedValue(null);
+
+    const skipped = await svc.sendSms({
+      to: '+15551234567',
+      body: 'ustd test',
+      tenantId: TENANT_ID,
+      source: 'us_tow_dispatch',
+    });
+    expect(skipped.status).toBe('skipped_adapter_disabled');
+    expect(inserts).toHaveLength(0);
+
+    const enabledDb = {
+      ...db,
+      query: {
+        tenantCredentials: {
+          findFirst: vi.fn().mockResolvedValue({ automaticSmsEnabled: true }),
+        },
+      },
+    };
+    const enabledSvc = new TwilioSmsService(enabledDb as never);
+    vi.spyOn(enabledSvc, 'findDedupeRow').mockResolvedValue(null);
+
+    const allowed = await enabledSvc.sendSms({
+      to: '+15551234567',
+      body: 'ustd allowed',
+      tenantId: TENANT_ID,
+      source: 'us_tow_dispatch',
+    });
+    expect(allowed.status).toBe('log_only');
+    expect(inserts).toHaveLength(1);
+  });
 });

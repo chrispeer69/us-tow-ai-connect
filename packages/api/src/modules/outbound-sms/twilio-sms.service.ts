@@ -2,12 +2,26 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import twilio, { type Twilio } from 'twilio';
 import { and, desc, eq, gte, isNotNull } from 'drizzle-orm';
 import { DB_CLIENT, type DbClient } from '../../db/db.module';
-import { smsMessages, type SmsMessageRow } from '../../db/schema';
+import {
+  smsMessages,
+  tenantCredentials,
+  unifiedJobs,
+  type SmsMessageRow,
+} from '../../db/schema';
+import {
+  automaticSmsAllowedForSource,
+  defaultAutomaticSmsForSource,
+  integrationSoftwareTypeForSource,
+} from '../flip-engine/outbound-source-policy';
 
 export interface SendSmsParams {
   to: string;
   body: string;
   tenantId: string;
+  /** Optional dispatch source (e.g. 'us_tow_dispatch', 'towbook') for per-adopter SMS gating. */
+  source?: string | null;
+  /** Optional unified_jobs.id used to resolve the dispatch source when `source` is not supplied. */
+  relatedJobId?: string | null;
   ghlData?: Record<string, unknown>; // Optional structured data for GHL webhook templates
   related?: {
     trackingLinkId?: string | null;
@@ -71,8 +85,60 @@ export class TwilioSmsService {
     return this.client !== null && !!this.fromNumber;
   }
 
+  private async isAllowedForAdopter(
+    tenantId: string,
+    source: string | null | undefined,
+    relatedJobId: string | null | undefined,
+  ): Promise<{ allowed: boolean; resolvedSource: string | null }> {
+    let resolvedSource = source?.trim() || null;
+    if (!resolvedSource && relatedJobId && this.db.query?.unifiedJobs) {
+      const job = await this.db.query.unifiedJobs
+        .findFirst({
+          where: and(eq(unifiedJobs.id, relatedJobId), eq(unifiedJobs.tenantId, tenantId)),
+          columns: { source: true },
+        })
+        .catch(() => null);
+      resolvedSource = job?.source ?? null;
+    }
+    if (!resolvedSource) return { allowed: true, resolvedSource: null };
+
+    const softwareType = integrationSoftwareTypeForSource(resolvedSource);
+    if (!softwareType) return { allowed: true, resolvedSource };
+
+    const integration = this.db.query?.tenantCredentials
+      ? await this.db.query.tenantCredentials
+          .findFirst({
+            where: and(
+              eq(tenantCredentials.tenantId, tenantId),
+              eq(tenantCredentials.softwareType, softwareType),
+            ),
+            columns: { automaticSmsEnabled: true },
+          })
+          .catch(() => null)
+      : null;
+    const integrationEnabled =
+      integration?.automaticSmsEnabled ?? defaultAutomaticSmsForSource(resolvedSource);
+    return {
+      allowed: automaticSmsAllowedForSource(resolvedSource, integrationEnabled),
+      resolvedSource,
+    };
+  }
+
   async sendSms(params: SendSmsParams): Promise<SendSmsResult> {
-    const { to, body, tenantId, related } = params;
+    const { to, body, tenantId, related, source, relatedJobId } = params;
+
+    const gate = await this.isAllowedForAdopter(tenantId, source, relatedJobId);
+    if (!gate.allowed) {
+      this.logger.log(
+        `[sms-gate] Outbound SMS skipped: automatic SMS disabled for source=${gate.resolvedSource} tenant=${tenantId} to=${to}`,
+      );
+      return {
+        id: 'skipped-adapter-disabled',
+        twilioSid: null,
+        status: 'skipped_adapter_disabled',
+        deduped: false,
+      };
+    }
 
     const dedupe = await this.findDedupeRow(tenantId, to, body);
     if (dedupe) {

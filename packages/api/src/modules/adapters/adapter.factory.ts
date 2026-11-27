@@ -5,6 +5,7 @@ import { AaaPortalAdapter } from './aaa-portal/aaa-portal.adapter';
 import { TowLogsAdapter } from './towlogs/towlogs.adapter';
 import { OmadiAdapter } from './omadi/omadi.adapter';
 import { DispatchAnywhereAdapter } from './dispatch-anywhere/dispatch-anywhere.adapter';
+import { UsTowDispatchAdapter } from './us-tow-dispatch/us-tow-dispatch.adapter';
 @Injectable()
 export class AdapterFactory {
   constructor(
@@ -13,6 +14,7 @@ export class AdapterFactory {
     private readonly towlogs: TowLogsAdapter,
     private readonly omadi: OmadiAdapter,
     private readonly dispatchAnywhere: DispatchAnywhereAdapter,
+    private readonly usTowDispatch: UsTowDispatchAdapter,
   ) {}
   getAdapter(softwareType: string): TowingSoftwareAdapter {
     switch (softwareType.toUpperCase()) {
@@ -20,6 +22,8 @@ export class AdapterFactory {
         return this.towbook;
       case SoftwareType.AAA_PORTAL:
         return this.aaaPortal;
+      case SoftwareType.US_TOW_DISPATCH:
+        return this.usTowDispatch;
       case SoftwareType.TOWLOGS:
         return this.towlogs;
       case SoftwareType.OMADI:

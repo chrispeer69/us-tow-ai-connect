@@ -163,11 +163,15 @@ export class WebhookReceiverService {
   private async matchJobByPhone(
     tenantId: string,
     callerPhone: string,
-  ): Promise<{ jobId: string; source: 'TOWBOOK' | 'AAA_PORTAL' } | null> {
+  ): Promise<{ jobId: string; source: 'TOWBOOK' | 'AAA_PORTAL' | 'US_TOW_DISPATCH' } | null> {
     if (!callerPhone) return null;
-    const sources: Array<{ key: string; source: 'TOWBOOK' | 'AAA_PORTAL' }> = [
+    const sources: Array<{
+      key: string;
+      source: 'TOWBOOK' | 'AAA_PORTAL' | 'US_TOW_DISPATCH';
+    }> = [
       { key: `jobs:towbook:${tenantId}`, source: 'TOWBOOK' },
       { key: `jobs:aaa_portal:${tenantId}`, source: 'AAA_PORTAL' },
+      { key: `jobs:us_tow_dispatch:${tenantId}`, source: 'US_TOW_DISPATCH' },
     ];
     for (const { key, source } of sources) {
       let raw: string | null = null;

@@ -29,6 +29,9 @@ export interface ActiveJob {
   latitude?: string;
   longitude?: string;
   serviceType?: string;
+  /** Optional contact email and source-system internal UUID when supplied by API adapters. */
+  email?: string;
+  ustdJobId?: string;
 }
 
 export interface AdapterConnectionTestResult {
@@ -124,6 +127,7 @@ export enum SoftwareType {
   TOWLOGS = 'TOWLOGS',
   OMADI = 'OMADI',
   AAA_PORTAL = 'AAA_PORTAL',
+  US_TOW_DISPATCH = 'US_TOW_DISPATCH',
   DISPATCH_ANYWHERE = 'DISPATCH_ANYWHERE',
   NATIVE = 'NATIVE',
 }

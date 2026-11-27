@@ -8,7 +8,7 @@ export type UnifiedJobStatus =
   | 'canceled'
   | 'declined';
 
-export type UnifiedJobSource = 'towbook' | 'aaa_salesforce' | 'manual';
+export type UnifiedJobSource = 'towbook' | 'aaa_salesforce' | 'us_tow_dispatch' | 'manual';
 export type UnifiedJobPriority = 'low' | 'normal' | 'urgent';
 
 export interface UnifiedJob {

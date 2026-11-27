@@ -82,6 +82,7 @@ export function FilterBar({
           >
             <option value="all">All sources</option>
             <option value="towbook">Towbook</option>
+            <option value="us_tow_dispatch">US Tow Dispatch</option>
             <option value="aaa_salesforce">AAA Salesforce</option>
             <option value="manual">Manual</option>
           </select>

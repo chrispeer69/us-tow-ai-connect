@@ -1,7 +1,18 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { and, desc, eq } from 'drizzle-orm';
 import { DB_CLIENT, type DbClient } from '../../db/db.module';
-import { drivers, jobEvents, unifiedJobs, type UnifiedJobRow } from '../../db/schema';
+import {
+  drivers,
+  jobEvents,
+  tenantCredentials,
+  unifiedJobs,
+  type UnifiedJobRow,
+} from '../../db/schema';
+import {
+  defaultGhlBridgeForSource,
+  ghlBridgeAllowedForSource,
+  integrationSoftwareTypeForSource,
+} from '../flip-engine/outbound-source-policy';
 
 const ROADSIDE_TENANT_ID = '00000000-0000-0000-0000-000000000001';
 const CONTACT_TAG = 'ustow-roadside-contact';
@@ -68,8 +79,33 @@ export class GhlRoadsideBridgeService {
     await this.syncJob(job, 'completed');
   }
 
+  private async isAllowedForJobSource(tenantId: string, source: string): Promise<boolean> {
+    const softwareType = integrationSoftwareTypeForSource(source);
+    if (!softwareType) return true;
+    const integration = this.db.query?.tenantCredentials
+      ? await this.db.query.tenantCredentials
+          .findFirst({
+            where: and(
+              eq(tenantCredentials.tenantId, tenantId),
+              eq(tenantCredentials.softwareType, softwareType),
+            ),
+            columns: { ghlBridgeEnabled: true },
+          })
+          .catch(() => null)
+      : null;
+    const integrationEnabled =
+      integration?.ghlBridgeEnabled ?? defaultGhlBridgeForSource(source);
+    return ghlBridgeAllowedForSource(source, integrationEnabled);
+  }
+
   private async syncJob(job: UnifiedJobRow, stage: BridgeStage): Promise<void> {
     if (!this.isEnabled() || job.tenantId !== ROADSIDE_TENANT_ID) return;
+    if (!(await this.isAllowedForJobSource(job.tenantId, job.source))) {
+      this.logger.debug(
+        `Roadside GHL bridge disabled for adopter source=${job.source} job=${job.sourceJobId}`,
+      );
+      return;
+    }
     if (!job.callerPhone || (stage === 'in_tow' && job.status !== 'in_tow') || (stage === 'completed' && job.status !== 'completed')) return;
     if (!this.token || !this.locationId) {
       this.logger.warn('Roadside GHL bridge enabled but GHL credentials/location are missing');
@@ -96,12 +132,16 @@ export class GhlRoadsideBridgeService {
     const contactName = testMode ? 'Roadside Bridge Test' : job.callerName;
     const name = splitName(contactName);
     const jobFieldKey = process.env.GHL_TOWBOOK_JOB_FIELD_KEY?.trim();
+    const sourceFieldKey = process.env.GHL_TOWBOOK_SOURCE_FIELD_KEY?.trim();
     if (!jobFieldKey || !job.sourceJobId?.trim() || job.sourceJobId === '0') {
       throw new Error('GHL towing sync requires a configured job field and a valid source job ID');
     }
+    if (job.source === 'us_tow_dispatch' && !sourceFieldKey) {
+      throw new Error('GHL towing sync for US Tow Dispatch requires GHL_TOWBOOK_SOURCE_FIELD_KEY');
+    }
     const customFields: [string | undefined, string | undefined][] = [
       [jobFieldKey, job.sourceJobId],
-      [process.env.GHL_TOWBOOK_SOURCE_FIELD_KEY, job.source],
+      [sourceFieldKey, job.source],
       [process.env.GHL_TOWBOOK_DRIVER_FIELD_KEY, driverName],
     ];
     if (stage === 'completed') {
@@ -266,6 +306,7 @@ export class GhlRoadsideBridgeService {
    */
   async syncConfirmedName(job: UnifiedJobRow, firstName: string, lastName: string | null): Promise<void> {
     if (!this.isEnabled() || job.tenantId !== ROADSIDE_TENANT_ID || !job.callerPhone) return;
+    if (!(await this.isAllowedForJobSource(job.tenantId, job.source))) return;
     if (!this.token || !this.locationId) {
       this.logger.warn('Roadside GHL bridge enabled but GHL credentials/location are missing');
       return;
@@ -287,7 +328,7 @@ export class GhlRoadsideBridgeService {
       name: [first, last].filter(Boolean).join(' '),
       phone: this.outboundPhone(job.callerPhone),
       locationId: this.locationId,
-      source: 'US Tow AI Connect / TowBook',
+      source: `US Tow AI Connect / ${sourceLabel(job.source)}`,
     };
     if (last) body.lastName = last;
 

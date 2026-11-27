@@ -6,6 +6,7 @@ import { StatusPill } from './StatusPill';
 const SOURCE_LABEL: Record<string, string> = {
   towbook: 'Towbook',
   aaa_salesforce: 'AAA',
+  us_tow_dispatch: 'USTD',
   manual: 'Manual',
 };
 

@@ -8,6 +8,7 @@ import type { ActiveJob } from '../adapters/adapter.interface';
 import { CommandCenterService } from '../command-center/command-center.service';
 import { AaaNormalizer } from '../command-center/normalizers/aaa.normalizer';
 import { TowbookNormalizer } from '../command-center/normalizers/towbook.normalizer';
+import { UstdNormalizer } from '../command-center/normalizers/ustd.normalizer';
 import type { UnifiedJobInput, UnifiedJobSource } from '../command-center/normalizers/types';
 import { DispatchRulesEngineService } from '../digital-dispatch/dispatch-rules-engine.service';
 import {
@@ -29,9 +30,19 @@ const REFRESH_WATCHDOG_BUFFER_MS = 10_000;
 const SOURCE_BY_SOFTWARE: Record<string, UnifiedJobSource | undefined> = {
   TOWBOOK: 'towbook',
   AAA_PORTAL: 'aaa_salesforce',
+  US_TOW_DISPATCH: 'us_tow_dispatch',
 };
 
 const MOTOR_CLUB_SOURCES: ReadonlySet<UnifiedJobSource> = new Set(['aaa_salesforce']);
+/**
+ * Sources that explicitly report terminal statuses (completed/canceled) via
+ * their own feed — never backfill unknown historical terminal rows on first
+ * poll, and never infer completion when a row drops off the active list.
+ */
+const EXPLICIT_TERMINAL_SOURCES: ReadonlySet<UnifiedJobSource> = new Set([
+  'aaa_salesforce',
+  'us_tow_dispatch',
+]);
 
 @Injectable()
 export class JobPollerCron {
@@ -45,6 +56,7 @@ export class JobPollerCron {
     private readonly commandCenter: CommandCenterService,
     private readonly towbookNormalizer: TowbookNormalizer,
     private readonly aaaNormalizer: AaaNormalizer,
+    private readonly ustdNormalizer: UstdNormalizer,
     private readonly dispatchEngine: DispatchRulesEngineService,
     private readonly ghlRoadsideBridge: GhlRoadsideBridgeService,
   ) {}
@@ -180,15 +192,18 @@ export class JobPollerCron {
         case 'aaa_salesforce':
           input = this.aaaNormalizer.normalize(tenantId, job);
           break;
+        case 'us_tow_dispatch':
+          input = this.ustdNormalizer.normalize(tenantId, job);
+          break;
         default:
           continue;
       }
 
-      // The AAA Work Orders view contains recently-cleared rows. Import a
-      // terminal observation only when we already know the call, otherwise a
-      // connector startup would backfill old jobs and trigger review flows.
+      // Sources that return recently-completed/canceled rows in their feed must
+      // only update jobs we already know about, otherwise connecting an adopter
+      // would backfill historical completed jobs and trigger review workflows.
       if (
-        source === 'aaa_salesforce' &&
+        EXPLICIT_TERMINAL_SOURCES.has(source) &&
         (input.status === 'completed' || input.status === 'canceled' || input.status === 'declined')
       ) {
         const existing = await this.db.query.unifiedJobs.findFirst({
@@ -237,10 +252,10 @@ export class JobPollerCron {
       }
     }
 
-    // AAA's verified successful terminal status is Cleared. Never infer that
-    // a missing or unverified AAA row completed successfully: doing so could
-    // turn a cancellation into a completed job and send a review request.
-    if (source === 'aaa_salesforce') return;
+    // Never infer that a missing row completed successfully for sources that
+    // report explicit terminal statuses (AAA, US Tow Dispatch): doing so could
+    // turn a cancellation or GOA into a completed job and fire review flows.
+    if (EXPLICIT_TERMINAL_SOURCES.has(source)) return;
 
     try {
       const archived = await this.commandCenter.archiveMissingJobs(tenantId, source, activeSourceJobIds);

@@ -31,6 +31,7 @@ export type ManualCallScriptType =
 const SOURCE_LABEL: Record<string, string> = {
   towbook: 'Towbook',
   aaa_salesforce: 'AAA Salesforce',
+  us_tow_dispatch: 'US Tow Dispatch',
   manual: 'Manual',
 };
 

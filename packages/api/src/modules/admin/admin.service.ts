@@ -30,6 +30,15 @@ import {
 } from '../../db/schema';
 import { EncryptionUtil } from '../../common/utils/encryption.util';
 import { AdapterFactory } from '../adapters/adapter.factory';
+import {
+  automaticOutboundVoiceAllowedForSource,
+  automaticSmsAllowedForSource,
+  defaultAutomaticOutboundVoiceForSource,
+  defaultAutomaticSmsForSource,
+  defaultGhlBridgeForSource,
+  ghlBridgeAllowedForSource,
+  sourceForIntegrationSoftwareType,
+} from '../flip-engine/outbound-source-policy';
 import { classifyFailure } from '../session-manager/classify-failure';
 import type {
   AgentConfigUpdateBody,
@@ -46,7 +55,15 @@ const AGENT_SETTINGS_KEY = '__settings';
 const DEFAULT_OUTBOUND_CALL_MODE = 'AUTO';
 
 function defaultIntegrationOutboundVoice(softwareType: string): boolean {
-  return softwareType !== 'AAA_PORTAL';
+  return defaultAutomaticOutboundVoiceForSource(sourceForIntegrationSoftwareType(softwareType));
+}
+
+function defaultIntegrationSms(softwareType: string): boolean {
+  return defaultAutomaticSmsForSource(sourceForIntegrationSoftwareType(softwareType));
+}
+
+function defaultIntegrationGhlBridge(softwareType: string): boolean {
+  return defaultGhlBridgeForSource(sourceForIntegrationSoftwareType(softwareType));
 }
 const DEFAULT_TENANT_FALLBACK = {
   companyName: 'Default Tenant',
@@ -128,7 +145,14 @@ export class AdminService {
   async saveCredentials(tenantId: string, body: SaveCredentialsBody) {
     try {
       await this.ensureTenant(tenantId, body.softwareType);
-      const usernameHash = createHash('sha256').update(body.username).digest('hex');
+      // For API-key connectors like US_TOW_DISPATCH, multiple tenants share the
+      // same API base URL (`username`), so include the key fingerprint in the
+      // uniqueness hash to avoid disconnecting another tenant on save.
+      const hashInput =
+        body.softwareType === 'US_TOW_DISPATCH'
+          ? `US_TOW_DISPATCH:${body.username.trim().toLowerCase()}:${createHash('sha256').update(body.password.trim()).digest('hex')}`
+          : body.username;
+      const usernameHash = createHash('sha256').update(hashInput).digest('hex');
 
       // 1. Verify credentials live BEFORE allowing a possible reassignment to prevent DoS
       const adapter = this.adapters.getAdapter(body.softwareType);
@@ -917,22 +941,34 @@ export class AdminService {
           softwareType: tenantCredentials.softwareType,
           sessionStatus: tenantCredentials.sessionStatus,
           automaticOutboundVoiceEnabled: tenantCredentials.automaticOutboundVoiceEnabled,
+          automaticSmsEnabled: tenantCredentials.automaticSmsEnabled,
+          ghlBridgeEnabled: tenantCredentials.ghlBridgeEnabled,
         })
         .from(tenantCredentials)
         .where(eq(tenantCredentials.tenantId, tenantId))
         .orderBy(asc(tenantCredentials.softwareType)),
     ]);
 
-    const integrations = connectedIntegrations.map((integration) => ({
-      softwareType: integration.softwareType,
-      sessionStatus: integration.sessionStatus,
-      automaticOutboundVoiceEnabled:
+    const integrations = connectedIntegrations.map((integration) => {
+      const source = sourceForIntegrationSoftwareType(integration.softwareType);
+      const automaticOutboundVoiceEnabled =
         integration.automaticOutboundVoiceEnabled ??
-        defaultIntegrationOutboundVoice(integration.softwareType),
-      platformAllowed:
-        integration.softwareType !== 'AAA_PORTAL' ||
-        process.env.AAA_AUTOMATIC_OUTBOUND_VOICE_ENABLED?.trim().toLowerCase() === 'true',
-    }));
+        defaultIntegrationOutboundVoice(integration.softwareType);
+      const automaticSmsEnabled =
+        integration.automaticSmsEnabled ?? defaultIntegrationSms(integration.softwareType);
+      const ghlBridgeEnabled =
+        integration.ghlBridgeEnabled ?? defaultIntegrationGhlBridge(integration.softwareType);
+      return {
+        softwareType: integration.softwareType,
+        sessionStatus: integration.sessionStatus,
+        automaticOutboundVoiceEnabled,
+        automaticSmsEnabled,
+        ghlBridgeEnabled,
+        platformAllowed: automaticOutboundVoiceAllowedForSource(source, true),
+        smsPlatformAllowed: automaticSmsAllowedForSource(source, true),
+        ghlPlatformAllowed: ghlBridgeAllowedForSource(source, true),
+      };
+    });
 
     const defaultMode = tenant?.outboundVoiceEnabled ? 'AUTO' : 'OFF';
 
@@ -975,19 +1011,34 @@ export class AdminService {
     )[0];
     const now = new Date();
 
-    if (body.integrationOutboundCalls) {
+    const integrationTypes = new Set<string>([
+      ...Object.keys(body.integrationOutboundCalls ?? {}),
+      ...Object.keys(body.integrationSms ?? {}),
+      ...Object.keys(body.integrationGhlBridge ?? {}),
+    ]);
+    if (integrationTypes.size > 0) {
       await Promise.all(
-        Object.entries(body.integrationOutboundCalls).map(([softwareType, enabled]) =>
-          this.db
+        Array.from(integrationTypes).map((softwareType) => {
+          const patch: Partial<typeof tenantCredentials.$inferInsert> = { updatedAt: now };
+          if (body.integrationOutboundCalls && softwareType in body.integrationOutboundCalls) {
+            patch.automaticOutboundVoiceEnabled = body.integrationOutboundCalls[softwareType];
+          }
+          if (body.integrationSms && softwareType in body.integrationSms) {
+            patch.automaticSmsEnabled = body.integrationSms[softwareType];
+          }
+          if (body.integrationGhlBridge && softwareType in body.integrationGhlBridge) {
+            patch.ghlBridgeEnabled = body.integrationGhlBridge[softwareType];
+          }
+          return this.db
             .update(tenantCredentials)
-            .set({ automaticOutboundVoiceEnabled: enabled, updatedAt: now })
+            .set(patch)
             .where(
               and(
                 eq(tenantCredentials.tenantId, tenantId),
                 eq(tenantCredentials.softwareType, softwareType),
               ),
-            ),
-        ),
+            );
+        }),
       );
     }
     const serviceToggles = withAgentSettings(body.serviceToggles, {

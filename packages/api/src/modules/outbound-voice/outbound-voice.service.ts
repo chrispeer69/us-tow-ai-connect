@@ -1414,6 +1414,7 @@ export class OutboundVoiceService {
           to: phone,
           body,
           tenantId: input.tenantId,
+          relatedJobId: input.jobId ?? null,
           ghlData: {
             customer_name: input.customerName,
             customer_phone: input.customerPhone,
@@ -1587,6 +1588,7 @@ export class OutboundVoiceService {
             to: log.customerPhone,
             body,
             tenantId: log.tenantId,
+            relatedJobId: call.relatedJobId ?? null,
             ghlData: {
               customer_name: log.customerName,
               convini_link: conviniLink,
@@ -1625,6 +1627,7 @@ export class OutboundVoiceService {
               customerName: log.customerName,
             }),
             tenantId: log.tenantId,
+            relatedJobId: call.relatedJobId ?? null,
           })
           .catch((err) =>
             this.logger.warn(
@@ -1650,21 +1653,26 @@ export class OutboundVoiceService {
         vehicle: log.vehicle,
       });
 
-      await this.notifyManagersOfFlipWin(log, {
-        ...update,
-        offer1Result: update.offer1Result ?? log.offer1Result,
-        offer2Result: update.offer2Result ?? log.offer2Result,
-        offer3Result: update.offer3Result ?? log.offer3Result,
-        conviniLinkSent: update.conviniLinkSent ?? log.conviniLinkSent,
-        callDurationSeconds: update.callDurationSeconds ?? log.callDurationSeconds,
-        callRecordingUrl: update.callRecordingUrl ?? log.callRecordingUrl,
-      });
+      await this.notifyManagersOfFlipWin(
+        log,
+        {
+          ...update,
+          offer1Result: update.offer1Result ?? log.offer1Result,
+          offer2Result: update.offer2Result ?? log.offer2Result,
+          offer3Result: update.offer3Result ?? log.offer3Result,
+          conviniLinkSent: update.conviniLinkSent ?? log.conviniLinkSent,
+          callDurationSeconds: update.callDurationSeconds ?? log.callDurationSeconds,
+          callRecordingUrl: update.callRecordingUrl ?? log.callRecordingUrl,
+        },
+        call.relatedJobId ?? null,
+      );
     }
   }
 
   private async notifyManagersOfFlipWin(
     log: typeof outboundCallLogs.$inferSelect,
     merged: Partial<typeof outboundCallLogs.$inferInsert>,
+    relatedJobId?: string | null,
   ): Promise<void> {
     const tenantRows = await this.db
       .select()
@@ -1706,6 +1714,7 @@ export class OutboundVoiceService {
           to: phone,
           body,
           tenantId: log.tenantId,
+          relatedJobId: relatedJobId ?? null,
           ghlData: {
             customer_name: log.customerName,
             customer_phone: log.customerPhone,

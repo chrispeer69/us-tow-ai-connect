@@ -26,7 +26,11 @@ type IntegrationVoiceConfig = {
   softwareType: string;
   sessionStatus: string;
   automaticOutboundVoiceEnabled: boolean;
+  automaticSmsEnabled: boolean;
+  ghlBridgeEnabled: boolean;
   platformAllowed: boolean;
+  smsPlatformAllowed: boolean;
+  ghlPlatformAllowed: boolean;
 };
 
 const INTEGRATION_LABELS: Record<string, string> = {
@@ -129,6 +133,18 @@ export default function AiAgentPage() {
             integrations.map((integration) => [
               integration.softwareType,
               integration.automaticOutboundVoiceEnabled,
+            ]),
+          ),
+          integrationSms: Object.fromEntries(
+            integrations.map((integration) => [
+              integration.softwareType,
+              integration.automaticSmsEnabled,
+            ]),
+          ),
+          integrationGhlBridge: Object.fromEntries(
+            integrations.map((integration) => [
+              integration.softwareType,
+              integration.ghlBridgeEnabled,
             ]),
           ),
           serviceToggles,
@@ -318,12 +334,12 @@ export default function AiAgentPage() {
           <TabsContent value="adopters">
             <Card>
               <CardHeader>
-                <CardTitle>Automatic calls by adopter</CardTitle>
+                <CardTitle>Automation controls by adopter</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 <p className="text-sm text-zinc-400">
-                  Choose which connected dispatch systems can start automatic AI customer calls.
-                  Jobs continue syncing to Command Center when calling is off.
+                  Control automatic AI flip calls, outbound SMS, and GHL review sync independently
+                  for each connected dispatch system. Jobs always continue syncing to Command Center.
                 </p>
 
                 {integrations.length === 0 ? (
@@ -333,47 +349,117 @@ export default function AiAgentPage() {
                 ) : (
                   <div className="divide-y divide-zinc-800 overflow-hidden rounded-lg border border-zinc-800">
                     {integrations.map((integration) => {
-                      const enabled = integration.automaticOutboundVoiceEnabled;
-                      const platformBlocked = enabled && !integration.platformAllowed;
+                      const voiceEnabled = integration.automaticOutboundVoiceEnabled;
+                      const voicePlatformBlocked = voiceEnabled && !integration.platformAllowed;
+                      const smsEnabled = integration.automaticSmsEnabled;
+                      const smsPlatformBlocked = smsEnabled && !integration.smsPlatformAllowed;
+                      const ghlEnabled = integration.ghlBridgeEnabled;
+                      const ghlPlatformBlocked = ghlEnabled && !integration.ghlPlatformAllowed;
+                      const updateItem = (patch: Partial<IntegrationVoiceConfig>) =>
+                        mutate(
+                          setIntegrations,
+                          integrations.map((item) =>
+                            item.softwareType === integration.softwareType
+                              ? { ...item, ...patch }
+                              : item,
+                          ),
+                        );
                       return (
                         <div
                           key={integration.softwareType}
-                          className="flex items-center justify-between gap-6 bg-zinc-900/40 p-4"
+                          className="space-y-4 bg-zinc-900/40 p-4"
                         >
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-medium">
-                                {INTEGRATION_LABELS[integration.softwareType] ??
-                                  integration.softwareType}
-                              </span>
-                              <span className="rounded-full border border-zinc-700 px-2 py-0.5 text-xs text-zinc-400">
-                                {integration.sessionStatus}
-                              </span>
-                            </div>
-                            <p className="mt-1 text-sm text-zinc-500">
-                              {platformBlocked
-                                ? 'Enabled here, but currently held by the platform safety switch.'
-                                : enabled
-                                  ? 'New eligible jobs can start automatic AI calls.'
-                                  : 'Jobs sync normally, but automatic AI calls are disabled.'}
-                            </p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-medium">
+                              {INTEGRATION_LABELS[integration.softwareType] ??
+                                integration.softwareType}
+                            </span>
+                            <span className="rounded-full border border-zinc-700 px-2 py-0.5 text-xs text-zinc-400">
+                              {integration.sessionStatus}
+                            </span>
                           </div>
-                          <div className="flex shrink-0 items-center gap-3">
-                            <span className="text-sm text-zinc-400">{enabled ? 'On' : 'Off'}</span>
-                            <Switch
-                              checked={enabled}
-                              aria-label={`Automatic calls for ${integration.softwareType}`}
-                              onCheckedChange={(value) =>
-                                mutate(
-                                  setIntegrations,
-                                  integrations.map((item) =>
-                                    item.softwareType === integration.softwareType
-                                      ? { ...item, automaticOutboundVoiceEnabled: value }
-                                      : item,
-                                  ),
-                                )
-                              }
-                            />
+
+                          <div className="grid gap-3">
+                            <div className="flex items-center justify-between gap-6">
+                              <div className="min-w-0">
+                                <div className="text-sm font-medium text-zinc-200">
+                                  Automatic AI calls (Flip / Welcome)
+                                </div>
+                                <p className="text-xs text-zinc-500">
+                                  {voicePlatformBlocked
+                                    ? 'Enabled here, but currently held by the platform safety switch.'
+                                    : voiceEnabled
+                                      ? 'New eligible jobs can start automatic AI calls.'
+                                      : 'Jobs sync normally, but automatic AI calls are disabled.'}
+                                </p>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-3">
+                                <span className="text-xs text-zinc-400">
+                                  {voiceEnabled ? 'On' : 'Off'}
+                                </span>
+                                <Switch
+                                  checked={voiceEnabled}
+                                  aria-label={`Automatic calls for ${integration.softwareType}`}
+                                  onCheckedChange={(value) =>
+                                    updateItem({ automaticOutboundVoiceEnabled: value })
+                                  }
+                                />
+                              </div>
+                            </div>
+
+                            <div className="flex items-center justify-between gap-6 border-t border-zinc-800/80 pt-3">
+                              <div className="min-w-0">
+                                <div className="text-sm font-medium text-zinc-200">
+                                  Automatic SMS
+                                </div>
+                                <p className="text-xs text-zinc-500">
+                                  {smsPlatformBlocked
+                                    ? 'Enabled here, but currently held by the platform SMS switch.'
+                                    : smsEnabled
+                                      ? 'Outbound flip, post-call, and tracking SMS are enabled for this adopter.'
+                                      : 'All outbound SMS from US Tow AI-Connect are blocked for this adopter.'}
+                                </p>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-3">
+                                <span className="text-xs text-zinc-400">
+                                  {smsEnabled ? 'On' : 'Off'}
+                                </span>
+                                <Switch
+                                  checked={smsEnabled}
+                                  aria-label={`Automatic SMS for ${integration.softwareType}`}
+                                  onCheckedChange={(value) =>
+                                    updateItem({ automaticSmsEnabled: value })
+                                  }
+                                />
+                              </div>
+                            </div>
+
+                            <div className="flex items-center justify-between gap-6 border-t border-zinc-800/80 pt-3">
+                              <div className="min-w-0">
+                                <div className="text-sm font-medium text-zinc-200">
+                                  GHL review &amp; tip sync
+                                </div>
+                                <p className="text-xs text-zinc-500">
+                                  {ghlPlatformBlocked
+                                    ? 'Enabled here, but currently held by the platform GHL switch.'
+                                    : ghlEnabled
+                                      ? 'Syncs jobs, verified source field, Blue Collar Tips link, and lifecycle tags to GHL.'
+                                      : 'Jobs from this adopter will not sync or trigger GHL review workflows.'}
+                                </p>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-3">
+                                <span className="text-xs text-zinc-400">
+                                  {ghlEnabled ? 'On' : 'Off'}
+                                </span>
+                                <Switch
+                                  checked={ghlEnabled}
+                                  aria-label={`GHL review sync for ${integration.softwareType}`}
+                                  onCheckedChange={(value) =>
+                                    updateItem({ ghlBridgeEnabled: value })
+                                  }
+                                />
+                              </div>
+                            </div>
                           </div>
                         </div>
                       );
@@ -382,8 +468,8 @@ export default function AiAgentPage() {
                 )}
 
                 <p className="text-xs text-zinc-500">
-                  The account-wide mode under General still applies. Both the account and adopter
-                  must allow automatic calls.
+                  Account-wide settings under General still apply. Both the account and adopter must
+                  allow automatic calls.
                 </p>
               </CardContent>
             </Card>

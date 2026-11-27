@@ -91,7 +91,13 @@ export class TrackingService {
     const row = inserted[0];
 
     const trackingUrl = await this.buildTrackingUrl(tenantId, token);
-    const smsResult = await this.sendInitialSms(tenantId, input.callerPhone, trackingUrl, row.id);
+    const smsResult = await this.sendInitialSms(
+      tenantId,
+      input.callerPhone,
+      trackingUrl,
+      row.id,
+      input.jobId ?? null,
+    );
 
     return {
       tracking_url: trackingUrl,
@@ -235,6 +241,7 @@ export class TrackingService {
     callerPhone: string,
     trackingUrl: string,
     trackingLinkId: string,
+    relatedJobId?: string | null,
   ): Promise<string | null> {
     const tenant = (
       await this.db
@@ -253,6 +260,7 @@ export class TrackingService {
         to: callerPhone,
         body,
         tenantId,
+        relatedJobId: relatedJobId ?? null,
         related: { trackingLinkId },
       });
       return result.status;

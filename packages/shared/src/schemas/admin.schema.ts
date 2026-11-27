@@ -3,7 +3,14 @@ import { z } from 'zod';
 export const SaveCredentialsSchema = z.object({
   username: z.string().min(1).max(200),
   password: z.string().min(1).max(500),
-  softwareType: z.enum(['TOWBOOK', 'TOWLOGS', 'OMADI', 'AAA_PORTAL', 'NATIVE']),
+  softwareType: z.enum([
+    'TOWBOOK',
+    'TOWLOGS',
+    'OMADI',
+    'AAA_PORTAL',
+    'US_TOW_DISPATCH',
+    'NATIVE',
+  ]),
 });
 export type SaveCredentialsBody = z.infer<typeof SaveCredentialsSchema>;
 
@@ -85,6 +92,8 @@ export const AgentConfigUpdateSchema = z.object({
   testModeEnabled: z.boolean().optional(),
   testOverrideNumber: z.string().max(20).optional().nullable(),
   integrationOutboundCalls: z.record(z.boolean()).optional(),
+  integrationSms: z.record(z.boolean()).optional(),
+  integrationGhlBridge: z.record(z.boolean()).optional(),
   serviceToggles: z.record(
     z.object({
       enabled: z.boolean(),

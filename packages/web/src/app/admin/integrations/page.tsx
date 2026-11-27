@@ -31,6 +31,7 @@ const softwareLabels: Record<string, string> = {
   TOWLOGS: 'TowLogs',
   OMADI: 'Omadi',
   AAA_PORTAL: 'AAA Portal',
+  US_TOW_DISPATCH: 'US Tow Dispatch',
 };
 
 export default function IntegrationsPage() {
@@ -241,6 +242,7 @@ export default function IntegrationsPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="TOWBOOK">Towbook</SelectItem>
+                    <SelectItem value="US_TOW_DISPATCH">US Tow Dispatch (API Key)</SelectItem>
                     <SelectItem value="TOWLOGS">TowLogs</SelectItem>
                     <SelectItem value="OMADI">Omadi</SelectItem>
                     <SelectItem value="AAA_PORTAL">AAA Portal</SelectItem>
@@ -250,27 +252,40 @@ export default function IntegrationsPage() {
             </label>
 
             <label className="block text-sm text-zinc-300">
-              Username
+              {softwareType === 'US_TOW_DISPATCH' ? 'USTD API Base URL' : 'Username'}
               <Input
                 autoComplete="off"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="dispatch@yourcompany.com"
+                placeholder={
+                  softwareType === 'US_TOW_DISPATCH'
+                    ? 'https://api.ustowdispatch.com'
+                    : 'dispatch@yourcompany.com'
+                }
                 className="mt-1"
               />
             </label>
 
             <label className="block text-sm text-zinc-300">
-              Password
+              {softwareType === 'US_TOW_DISPATCH' ? 'USTD API Key' : 'Password'}
               <Input
                 type="password"
                 autoComplete="new-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
+                placeholder={softwareType === 'US_TOW_DISPATCH' ? 'ustd_live_...' : '••••••••'}
                 className="mt-1"
               />
             </label>
+            {softwareType === 'US_TOW_DISPATCH' && (
+              <p className="text-xs text-zinc-400">
+                Create a scoped API key in US Tow Dispatch (Settings &rarr; API &amp; Webhooks) with
+                <code className="mx-1">jobs:read</code>,
+                <code className="mx-1">customers:read</code>, and
+                <code className="mx-1">drivers:read</code>. Automatic calls, SMS, and GHL review
+                sync default to Off until you enable them under AI Agent &rarr; Connected adopters.
+              </p>
+            )}
 
             <div className="flex gap-2">
               <Button onClick={handleSave} disabled={saving || !username || !password}>

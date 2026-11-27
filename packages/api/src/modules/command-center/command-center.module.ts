@@ -6,6 +6,7 @@ import { CommandCenterService } from './command-center.service';
 import { GeocoderService } from './geocoder.service';
 import { AaaNormalizer } from './normalizers/aaa.normalizer';
 import { TowbookNormalizer } from './normalizers/towbook.normalizer';
+import { UstdNormalizer } from './normalizers/ustd.normalizer';
 import { BillingModule } from '../billing/billing.module';
 import { GhlRoadsideBridgeModule } from '../ghl-roadside-bridge/ghl-roadside-bridge.module';
 
@@ -18,7 +19,14 @@ import { GhlRoadsideBridgeModule } from '../ghl-roadside-bridge/ghl-roadside-bri
     GeocoderService,
     TowbookNormalizer,
     AaaNormalizer,
+    UstdNormalizer,
   ],
-  exports: [CommandCenterService, TowbookNormalizer, AaaNormalizer, GeocoderService],
+  exports: [
+    CommandCenterService,
+    TowbookNormalizer,
+    AaaNormalizer,
+    UstdNormalizer,
+    GeocoderService,
+  ],
 })
 export class CommandCenterModule {}
